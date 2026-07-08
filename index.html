@@ -124,7 +124,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
       <div class="eyebrow" id="todayDate"></div>
       <div class="dial-wrap">
         <div id="dial"></div>
-        <div class="net-label">Net calories vs goal</div>
+        <div class="net-label">Energy balance (incl. resting burn)</div>
       </div>
     </div>
     <div class="stat-row">
@@ -148,7 +148,8 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
     <div class="card" id="foodForm">
       <div class="eyebrow">Log calorie intake</div>
       <label for="fName">Food</label>
-      <input id="fName" placeholder="e.g. Masala dosa" autocomplete="off">
+      <input id="fName" placeholder="e.g. Chapati (2) or Rice (2 cups)" autocomplete="off">
+      <p class="note" id="foodHint" style="display:none;margin-top:6px"></p>
       <div class="chips" id="foodChips"></div>
       <div class="row2">
         <div><label for="fCal">Calories (kcal)</label><input id="fCal" type="number" min="1" inputmode="numeric" placeholder="250"></div>
@@ -219,6 +220,9 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
     <input id="setGoal" type="number" min="800" inputmode="numeric">
     <label for="setWeight">Body weight (kg) — used for activity burn</label>
     <input id="setWeight" type="number" min="20" inputmode="numeric">
+    <label for="setBase">Resting burn / BMR (kcal per day)</label>
+    <input id="setBase" type="number" min="0" inputmode="numeric">
+    <p class="note">Added automatically to every day's calories burned. Set 0 to turn off.</p>
     <label for="setSleep">Sleep goal (hours)</label>
     <input id="setSleep" type="number" min="4" max="14" step="0.5" inputmode="decimal">
     <button class="btn lunar" id="saveSettings">Save settings</button>
@@ -243,7 +247,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 "use strict";
 /* ============ data layer ============ */
 const KEY = "orbit-data-v1";
-const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8}, foods:[], activities:[], sleeps:[] };
+const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500}, foods:[], activities:[], sleeps:[] };
 let DB = load();
 function load(){
   try{
@@ -284,12 +288,72 @@ function metCalories(met, minutes, kg){ return Math.round(met * 3.5 * kg / 200 *
 
 const QUICK_FOODS = [["Chapati",104],["Rice (1 cup)",205],["Dal (1 cup)",180],["Idli (2)",120],["Egg",78],["Banana",105],["Coffee w/ milk",60],["Paneer curry",350]];
 
+/* ---- food database: average kcal per standard unit ---- */
+const FOOD_DB = [
+  {names:["chapati","roti","phulka"],unit:"piece",kcal:104},
+  {names:["paratha"],unit:"piece",kcal:260},{names:["naan"],unit:"piece",kcal:260},
+  {names:["poori","puri"],unit:"piece",kcal:110},
+  {names:["idli"],unit:"piece",kcal:60},{names:["masala dosa"],unit:"piece",kcal:350},
+  {names:["dosa","plain dosa"],unit:"piece",kcal:170},{names:["vada","medu vada"],unit:"piece",kcal:180},
+  {names:["samosa"],unit:"piece",kcal:260},{names:["gulab jamun"],unit:"piece",kcal:150},
+  {names:["egg","boiled egg"],unit:"piece",kcal:78},{names:["omelette","omelet"],unit:"piece",kcal:155},
+  {names:["banana"],unit:"piece",kcal:105},{names:["apple"],unit:"piece",kcal:95},
+  {names:["orange"],unit:"piece",kcal:62},{names:["mango"],unit:"piece",kcal:200},
+  {names:["bread","bread slice","toast"],unit:"slice",kcal:70},{names:["biscuit","cookie"],unit:"piece",kcal:40},
+  {names:["pizza"],unit:"slice",kcal:285},{names:["burger"],unit:"piece",kcal:350},
+  {names:["sandwich"],unit:"piece",kcal:250},{names:["momos","momo"],unit:"piece",kcal:40},
+  {names:["rice","white rice","steamed rice"],unit:"cup",kcal:205},
+  {names:["brown rice"],unit:"cup",kcal:215},{names:["fried rice"],unit:"plate",kcal:330},
+  {names:["biryani","chicken biryani","veg biryani"],unit:"plate",kcal:425},
+  {names:["dal","daal","lentils"],unit:"cup",kcal:180},{names:["sambar","sambhar"],unit:"cup",kcal:130},
+  {names:["rasam"],unit:"cup",kcal:60},{names:["curd","yogurt","dahi"],unit:"cup",kcal:100},
+  {names:["poha"],unit:"plate",kcal:250},{names:["upma"],unit:"plate",kcal:250},
+  {names:["oats","oatmeal"],unit:"bowl",kcal:150},{names:["maggi","instant noodles"],unit:"pack",kcal:350},
+  {names:["noodles","chowmein","chow mein"],unit:"plate",kcal:350},
+  {names:["chicken curry"],unit:"cup",kcal:280},{names:["paneer curry","paneer butter masala"],unit:"cup",kcal:350},
+  {names:["rajma"],unit:"cup",kcal:230},{names:["chole","chana masala"],unit:"cup",kcal:270},
+  {names:["veg curry","vegetable curry","sabzi"],unit:"cup",kcal:150},
+  {names:["salad"],unit:"bowl",kcal:50},{names:["soup"],unit:"bowl",kcal:120},
+  {names:["chicken breast","grilled chicken"],unit:"100g",kcal:165},
+  {names:["milk"],unit:"glass",kcal:150},{names:["tea","chai"],unit:"cup",kcal:40},
+  {names:["coffee","coffee with milk","coffee w/ milk"],unit:"cup",kcal:60},
+  {names:["black coffee"],unit:"cup",kcal:5},{names:["juice","fruit juice"],unit:"glass",kcal:110},
+  {names:["lassi"],unit:"glass",kcal:220},{names:["buttermilk","chaas"],unit:"glass",kcal:40},
+  {names:["soft drink","cola","coke"],unit:"glass",kcal:100},{names:["beer"],unit:"bottle",kcal:150},
+  {names:["sugar"],unit:"tsp",kcal:16},{names:["ghee"],unit:"tsp",kcal:45},
+  {names:["butter"],unit:"tsp",kcal:36},{names:["peanut butter"],unit:"tbsp",kcal:95}
+];
+/* "Chapati (2)" / "Rice (2 cups)" / "banana" → {base, qty} */
+function parseFoodEntry(text){
+  const m = String(text).match(/\(([^)]*)\)/);
+  let qty = 1;
+  if(m){ const q = m[1].trim().match(/^(\d+(?:\.\d+)?)/); if(q) qty = parseFloat(q[1]) || 1; }
+  const base = String(text).replace(/\([^)]*\)/g,"").trim().toLowerCase().replace(/\s+/g," ");
+  return { base, qty };
+}
+function lookupFood(base){
+  if(!base || base.length < 3) return null;
+  let best = null;
+  for(const f of FOOD_DB) for(const n of f.names){
+    if(base === n || base.startsWith(n+" ") || n.startsWith(base) || base.includes(n)){
+      if(!best || n.length > best.len) best = { f, len: n.length };
+    }
+  }
+  return best ? best.f : null;
+}
+function estimateCalories(text){
+  const { base, qty } = parseFoodEntry(text);
+  const f = lookupFood(base);
+  return f ? { kcal: Math.round(f.kcal * qty), qty, per: f.kcal, unit: f.unit, match: f.names[0] } : null;
+}
+
 /* ============ aggregation ============ */
 function dayTotals(dateStr){
   const kcalIn  = DB.foods.filter(f=>f.date===dateStr).reduce((s,f)=>s+f.cal,0);
-  const kcalOut = DB.activities.filter(a=>a.date===dateStr).reduce((s,a)=>s+a.cal,0);
+  const kcalAct = DB.activities.filter(a=>a.date===dateStr).reduce((s,a)=>s+a.cal,0);
+  const kcalOut = kcalAct + (DB.settings.baseline||0); // resting burn happens every day
   const slp = DB.sleeps.find(s=>s.date===dateStr);
-  return { kcalIn, kcalOut, sleepMin: slp ? slp.minutes : null };
+  return { kcalIn, kcalAct, kcalOut, sleepMin: slp ? slp.minutes : null };
 }
 function rangeReport(days){
   const dates = lastNDates(days);
@@ -297,8 +361,8 @@ function rangeReport(days){
   const tIn = rows.reduce((s,r)=>s+r.kcalIn,0), tOut = rows.reduce((s,r)=>s+r.kcalOut,0);
   const slept = rows.filter(r=>r.sleepMin!=null);
   const avgSleep = slept.length ? slept.reduce((s,r)=>s+r.sleepMin,0)/slept.length : null;
-  const active = rows.filter(r=>r.kcalIn>0||r.kcalOut>0);
-  return { rows, totalIn:tIn, totalOut:tOut,
+  const active = rows.filter(r=>r.kcalIn>0||r.kcalAct>0); // days the user actually logged something
+  return { rows, totalIn:tIn, totalOut:tOut, balance:tIn-tOut,
     avgIn: active.length? Math.round(tIn/active.length):0,
     avgOut: active.length? Math.round(tOut/active.length):0,
     avgSleep, nightsLogged: slept.length, daysLogged: active.length };
@@ -326,22 +390,24 @@ function show(name){
 
 /* ============ orbit dial ============ */
 function renderDial(kcalIn,kcalOut,goal){
-  const net = kcalIn-kcalOut, pct = Math.max(0,Math.min(1, goal? net/goal : 0));
+  const net = kcalIn-kcalOut;                       // true energy balance incl. resting burn
+  const pct = Math.max(0,Math.min(1, goal? kcalIn/goal : 0)); // ring = intake progress
   const R=74, C=2*Math.PI*R, off=C*(1-pct);
-  const over = net>goal;
+  const overAte = kcalIn>goal;
+  const netTxt = (net>0?"+":"")+net;
   document.getElementById("dial").innerHTML = `
-  <svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="Net ${net} of ${goal} kcal goal">
+  <svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="Balance ${netTxt} kcal; eaten ${kcalIn} of ${goal}">
     <ellipse cx="110" cy="110" rx="96" ry="34" fill="none" stroke="#262E55" stroke-width="1.5" transform="rotate(-22 110 110)"/>
     <circle cx="110" cy="110" r="${R}" fill="none" stroke="#262E55" stroke-width="10"/>
-    <circle cx="110" cy="110" r="${R}" fill="none" stroke="${over?'var(--danger)':'var(--aurora)'}" stroke-width="10"
+    <circle cx="110" cy="110" r="${R}" fill="none" stroke="${overAte?'var(--danger)':'var(--solar)'}" stroke-width="10"
       stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
       transform="rotate(-90 110 110)"/>
     <circle cx="110" cy="110" r="46" fill="#1B2244"/>
     <circle cx="96" cy="98" r="46" fill="rgba(167,139,250,.10)"/>
     <circle cx="${110+96*Math.cos(-0.38)}" cy="${110+34*Math.sin(-0.38)+0}" r="7" fill="var(--solar)" transform="rotate(-22 110 110)"/>
     <circle cx="${110-96*Math.cos(-0.2)}" cy="${110-34*Math.sin(-0.2)}" r="5" fill="var(--aurora)" transform="rotate(-22 110 110)"/>
-    <text x="110" y="105" text-anchor="middle" font-size="30" font-weight="800" fill="#E8EBFA" font-family="system-ui">${net}</text>
-    <text x="110" y="126" text-anchor="middle" font-size="11" letter-spacing="2" fill="#8B93C4" font-family="system-ui">OF ${goal} KCAL</text>
+    <text x="110" y="105" text-anchor="middle" font-size="28" font-weight="800" fill="${net>0?'var(--danger)':'#E8EBFA'}" font-family="system-ui">${netTxt}</text>
+    <text x="110" y="126" text-anchor="middle" font-size="10.5" letter-spacing="1.5" fill="#8B93C4" font-family="system-ui">BALANCE · ATE ${kcalIn}/${goal}</text>
   </svg>`;
 }
 
@@ -394,7 +460,27 @@ document.getElementById("foodChips").addEventListener("click", e=>{
   const c=e.target.closest(".chip"); if(!c) return;
   document.getElementById("fName").value=c.dataset.n;
   document.getElementById("fCal").value=c.dataset.c;
+  fCalAuto = true; showFoodHint(c.dataset.n);
 });
+/* auto-calc calories from typed name + (quantity) */
+let fCalAuto = true; // only overwrite calories while they're still auto-derived
+document.getElementById("fCal").addEventListener("input", ()=>{ fCalAuto = false; });
+function showFoodHint(text){
+  const hint = document.getElementById("foodHint");
+  const est = estimateCalories(text);
+  if(est && fCalAuto){
+    document.getElementById("fCal").value = est.kcal;
+    hint.style.display = "";
+    hint.textContent = `☄ ${est.qty} × ${est.match} @ ${est.per} kcal per ${est.unit} = ${est.kcal} kcal (average — edit if needed)`;
+  } else if(est){
+    hint.style.display = "";
+    hint.textContent = `☄ Estimate: ${est.kcal} kcal (${est.qty} × ${est.match}). Calories kept as you typed them.`;
+  } else {
+    hint.style.display = "none";
+    if(fCalAuto) document.getElementById("fCal").value = "";
+  }
+}
+document.getElementById("fName").addEventListener("input", e=>showFoodHint(e.target.value));
 document.getElementById("addFood").addEventListener("click", ()=>{
   const name=document.getElementById("fName").value.trim();
   const cal=parseInt(document.getElementById("fCal").value,10);
@@ -404,6 +490,7 @@ document.getElementById("addFood").addEventListener("click", ()=>{
   if(!cal || cal<1) return toast("Enter valid calories");
   DB.foods.push({id:uid(),date,name,cal,meal}); save();
   document.getElementById("fName").value=""; document.getElementById("fCal").value="";
+  document.getElementById("foodHint").style.display="none"; fCalAuto=true;
   toast("Food logged ☀️"); show("today");
 });
 /* activity */
@@ -477,10 +564,11 @@ function renderReports(){
   const label=repDays===7?"7 days":"30 days";
   document.getElementById("calChartTitle").textContent=`Calories — last ${label}`;
   document.getElementById("slpChartTitle").textContent=`Sleep hours — last ${label}`;
+  const bal=rep.balance, balTxt=(bal>0?"+":"")+bal.toLocaleString();
   document.getElementById("repKpis").innerHTML=`
     <div class="kpi"><div class="v" style="color:var(--solar)">${rep.totalIn.toLocaleString()}</div><div class="l">total kcal in</div></div>
-    <div class="kpi"><div class="v" style="color:var(--aurora)">${rep.totalOut.toLocaleString()}</div><div class="l">total kcal burned</div></div>
-    <div class="kpi"><div class="v">${rep.avgIn.toLocaleString()}</div><div class="l">avg in / logged day</div></div>
+    <div class="kpi"><div class="v" style="color:var(--aurora)">${rep.totalOut.toLocaleString()}</div><div class="l">total burned (incl. rest)</div></div>
+    <div class="kpi"><div class="v" style="color:${bal>0?'var(--danger)':'var(--aurora)'}">${balTxt}</div><div class="l">${bal>0?"surplus":"deficit"} · ≈${Math.abs(bal/7700).toFixed(1)} kg</div></div>
     <div class="kpi"><div class="v" style="color:var(--lunar)">${rep.avgSleep!=null?fmtH(Math.round(rep.avgSleep)):"—"}</div><div class="l">avg sleep (${rep.nightsLogged} nights)</div></div>`;
   drawCalChart(rep.rows);
   drawSleepChart(rep.rows);
@@ -529,6 +617,7 @@ const modal=document.getElementById("settingsModal");
 document.getElementById("btnSettings").addEventListener("click",()=>{
   document.getElementById("setGoal").value=DB.settings.goal;
   document.getElementById("setWeight").value=DB.settings.weight;
+  document.getElementById("setBase").value=DB.settings.baseline;
   document.getElementById("setSleep").value=DB.settings.sleepGoal;
   modal.classList.add("open");
 });
@@ -537,11 +626,13 @@ modal.addEventListener("click",e=>{ if(e.target===modal) modal.classList.remove(
 document.getElementById("saveSettings").addEventListener("click",()=>{
   const g=parseInt(document.getElementById("setGoal").value,10);
   const w=parseInt(document.getElementById("setWeight").value,10);
+  const base=parseInt(document.getElementById("setBase").value,10);
   const s=parseFloat(document.getElementById("setSleep").value);
   if(!g||g<800) return toast("Goal must be ≥ 800 kcal");
   if(!w||w<20) return toast("Enter a valid weight");
+  if(isNaN(base)||base<0||base>5000) return toast("Resting burn: 0–5000 kcal");
   if(!s||s<4) return toast("Sleep goal must be ≥ 4h");
-  DB.settings={goal:g,weight:w,sleepGoal:s}; save();
+  DB.settings={goal:g,weight:w,sleepGoal:s,baseline:base}; save();
   modal.classList.remove("open"); toast("Settings saved"); renderToday();
 });
 document.getElementById("exportBtn").addEventListener("click",()=>{
@@ -574,7 +665,7 @@ renderToday(); renderSleepList();
 /* service worker */
 if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 /* expose for tests */
-window.__orbit = { sleepMinutes, metCalories, rangeReport, dayTotals, lastNDates, ymd };
+window.__orbit = { sleepMinutes, metCalories, rangeReport, dayTotals, lastNDates, ymd, estimateCalories, parseFoodEntry };
 </script>
 </body>
 </html>
