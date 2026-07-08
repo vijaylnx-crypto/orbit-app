@@ -132,6 +132,12 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
       <div class="stat out"><div class="val" id="stOut">0</div><div class="lbl">kcal burned</div></div>
       <div class="stat zz"><div class="val" id="stZz">—</div><div class="lbl">sleep</div></div>
     </div>
+    <div class="card" id="wtStrip" style="display:none;margin-top:14px;padding:12px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:13px;color:var(--comet)">⚖️ Body weight</span>
+        <span id="wtStripVal" style="font-weight:800;font-variant-numeric:tabular-nums"></span>
+      </div>
+    </div>
     <div class="card" style="margin-top:14px">
       <div class="eyebrow">Captain's log — today</div>
       <div id="todayList"></div>
@@ -143,6 +149,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
     <div class="seg" id="logSeg">
       <button class="on" data-mode="food">🍎 Food</button>
       <button data-mode="activity">🔥 Activity</button>
+      <button data-mode="weight">⚖️ Weight</button>
     </div>
 
     <div class="card" id="foodForm">
@@ -171,6 +178,19 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
       <p class="note" id="metNote"></p>
       <label for="aDate">Date</label><input id="aDate" type="date">
       <button class="btn aurora" id="addAct">Add activity</button>
+    </div>
+
+    <div class="card" id="wtForm" style="display:none">
+      <div class="eyebrow">Log body weight</div>
+      <p class="note" style="margin-top:0">No need to log daily — once or twice a week shows the real trend. Weigh at the same time of day (e.g. mornings) for consistency.</p>
+      <div class="row2">
+        <div><label for="wKg">Weight (kg)</label><input id="wKg" type="number" min="20" max="400" step="0.1" inputmode="decimal" placeholder="72.5"></div>
+        <div><label for="wDate">Date</label><input id="wDate" type="date"></div>
+      </div>
+      <button class="btn ghost" id="addWt" style="border-color:var(--starlight)">Add weight</button>
+      <hr class="sep">
+      <div class="eyebrow">Recent weigh-ins</div>
+      <div id="wtList"></div>
     </div>
   </section>
 
@@ -208,6 +228,11 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
     <div class="card">
       <div class="eyebrow" id="slpChartTitle">Sleep hours — last 7 days</div>
       <div id="slpChart"></div>
+    </div>
+    <div class="card">
+      <div class="eyebrow" id="wtChartTitle">Weight trend — last 7 days</div>
+      <div id="wtChart"></div>
+      <p class="note" id="wtChartNote" style="text-align:center"></p>
     </div>
   </section>
 </main>
@@ -247,7 +272,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 "use strict";
 /* ============ data layer ============ */
 const KEY = "orbit-data-v1";
-const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500}, foods:[], activities:[], sleeps:[] };
+const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500}, foods:[], activities:[], sleeps:[], weights:[] };
 let DB = load();
 function load(){
   try{
@@ -420,6 +445,14 @@ function renderToday(){
   document.getElementById("stIn").textContent = kcalIn;
   document.getElementById("stOut").textContent = kcalOut;
   document.getElementById("stZz").textContent = sleepMin!=null ? fmtH(sleepMin) : "—";
+  /* weight strip: latest + change since first weigh-in */
+  const ws = sortedWeights(), strip = document.getElementById("wtStrip");
+  if(ws.length){
+    const latest=ws.at(-1), first=ws[0], d=latest.kg-first.kg;
+    const dtxt = ws.length>1 ? ` <span style="color:${d<0?'var(--aurora)':d>0?'var(--danger)':'var(--comet)'};font-size:13px">${d>0?"▲":d<0?"▼":"•"} ${Math.abs(d).toFixed(1)} kg since ${niceDate(first.date)}</span>` : ` <span style="color:var(--comet);font-size:13px">first weigh-in</span>`;
+    document.getElementById("wtStripVal").innerHTML = latest.kg.toFixed(1)+" kg"+dtxt;
+    strip.style.display="";
+  } else strip.style.display="none";
   const list = document.getElementById("todayList");
   const items = [
     ...DB.foods.filter(f=>f.date===t).map(f=>({id:f.id,kind:"food",cls:"in",name:f.name,meta:f.meal,amt:"+"+f.cal+" kcal"})),
@@ -444,6 +477,7 @@ function deleteEntry(kind,id){
   if(kind==="food") DB.foods = DB.foods.filter(x=>x.id!==id);
   if(kind==="activity") DB.activities = DB.activities.filter(x=>x.id!==id);
   if(kind==="sleep") DB.sleeps = DB.sleeps.filter(x=>x.id!==id);
+  if(kind==="weight") DB.weights = DB.weights.filter(x=>x.id!==id);
   save(); toast("Entry deleted");
 }
 
@@ -453,6 +487,8 @@ document.getElementById("logSeg").addEventListener("click", e=>{
   document.querySelectorAll("#logSeg button").forEach(x=>x.classList.toggle("on",x===b));
   document.getElementById("foodForm").style.display = b.dataset.mode==="food"?"":"none";
   document.getElementById("actForm").style.display = b.dataset.mode==="activity"?"":"none";
+  document.getElementById("wtForm").style.display = b.dataset.mode==="weight"?"":"none";
+  if(b.dataset.mode==="weight") renderWtList();
 });
 /* quick food chips */
 document.getElementById("foodChips").innerHTML = QUICK_FOODS.map(([n,c])=>`<button class="chip" data-n="${n}" data-c="${c}">${n} · ${c}</button>`).join("");
@@ -518,7 +554,41 @@ document.getElementById("addAct").addEventListener("click", ()=>{
   toast("Activity logged 🔥"); show("today");
 });
 
-/* ============ Sleep ============ */
+/* ============ Weight tracking ============ */
+function sortedWeights(){ return [...DB.weights].sort((a,b)=>a.date.localeCompare(b.date)); }
+document.getElementById("addWt").addEventListener("click", ()=>{
+  const kg=parseFloat(document.getElementById("wKg").value);
+  const date=document.getElementById("wDate").value || todayStr();
+  if(!kg||kg<20||kg>400) return toast("Enter a valid weight (20–400 kg)");
+  const rounded=Math.round(kg*10)/10;
+  const i=DB.weights.findIndex(w=>w.date===date);
+  if(i>=0){ DB.weights[i].kg=rounded; toast("Weigh-in updated ⚖️"); }
+  else { DB.weights.push({id:uid(),date,kg:rounded}); toast("Weight logged ⚖️"); }
+  /* keep activity MET estimates in sync with the latest weigh-in */
+  const latest=sortedWeights().at(-1);
+  if(latest){ DB.settings.weight=Math.round(latest.kg); }
+  save(); document.getElementById("wKg").value="";
+  renderWtList(); refreshMet(); show("today");
+});
+function renderWtList(){
+  const list=document.getElementById("wtList");
+  const w=sortedWeights().slice(-8).reverse();
+  list.innerHTML = w.length ? w.map((x,idx)=>{
+    const prev=w[idx+1];
+    const diff=prev? (x.kg-prev.kg) : null;
+    const dtxt=diff==null?"":` · ${diff>0?"▲":"▼"} ${Math.abs(diff).toFixed(1)} kg`;
+    return `<div class="entry" data-id="${x.id}" data-kind="weight">
+      <span class="dot" style="background:var(--starlight)"></span>
+      <div class="info"><div class="name">${niceDate(x.date)}</div><div class="meta">${dtxt||"first entry"}</div></div>
+      <span class="amt">${x.kg.toFixed(1)} kg</span>
+      <button class="del" aria-label="Delete weigh-in">✕</button></div>`;
+  }).join("") : `<div class="empty">No weigh-ins yet. Your trend starts with the first one. ⚖️</div>`;
+}
+document.getElementById("wtList").addEventListener("click", e=>{
+  const btn=e.target.closest(".del"); if(!btn) return;
+  const row=btn.closest(".entry"); deleteEntry("weight",row.dataset.id); renderWtList();
+});
+
 let quality=4;
 const qWrap=document.getElementById("qStars");
 function renderQ(){ qWrap.innerHTML=[1,2,3,4,5].map(i=>`<button data-q="${i}" class="${i<=quality?'on':''}" aria-label="${i} star">★</button>`).join(""); }
@@ -572,6 +642,35 @@ function renderReports(){
     <div class="kpi"><div class="v" style="color:var(--lunar)">${rep.avgSleep!=null?fmtH(Math.round(rep.avgSleep)):"—"}</div><div class="l">avg sleep (${rep.nightsLogged} nights)</div></div>`;
   drawCalChart(rep.rows);
   drawSleepChart(rep.rows);
+  document.getElementById("wtChartTitle").textContent=`Weight trend — last ${label}`;
+  drawWeightChart(repDays);
+}
+function drawWeightChart(days){
+  const dates=lastNDates(days);
+  const inRange=sortedWeights().filter(w=>dates.includes(w.date));
+  const el=document.getElementById("wtChart"), note=document.getElementById("wtChartNote");
+  const all=sortedWeights();
+  if(!inRange.length){
+    el.innerHTML="";
+    note.textContent = all.length ? `No weigh-ins in this period. Latest: ${all.at(-1).kg.toFixed(1)} kg on ${niceDate(all.at(-1).date)}.` : "Log your weight from the Log tab to start the trend.";
+    return;
+  }
+  const W=480,H=160,padX=14,padT=14,padB=22;
+  const kgs=inRange.map(w=>w.kg);
+  let lo=Math.min(...kgs), hi=Math.max(...kgs);
+  if(hi-lo<1){ lo-=0.6; hi+=0.6; } else { const m=(hi-lo)*0.15; lo-=m; hi+=m; }
+  const x=d=>padX+(dates.indexOf(d)/(days-1))*(W-padX*2);
+  const y=v=>padT+(1-(v-lo)/(hi-lo))*(H-padT-padB);
+  const pts=inRange.map(w=>`${x(w.date).toFixed(1)},${y(w.kg).toFixed(1)}`);
+  const dots=inRange.map(w=>`<circle cx="${x(w.date).toFixed(1)}" cy="${y(w.kg).toFixed(1)}" r="4.5" fill="#E8EBFA"/><text x="${x(w.date).toFixed(1)}" y="${(y(w.kg)-9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#8B93C4">${w.kg.toFixed(1)}</text>`).join("");
+  const labels=inRange.map(w=>`<text x="${x(w.date).toFixed(1)}" y="${H-4}" text-anchor="middle" font-size="10" fill="#8B93C4">${w.date.slice(8)}/${w.date.slice(5,7)}</text>`).join("");
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
+    ${pts.length>1?`<polyline points="${pts.join(" ")}" fill="none" stroke="#E8EBFA" stroke-width="2" stroke-linejoin="round" opacity="0.85"/>`:""}
+    ${dots}${labels}</svg>`;
+  const d=inRange.at(-1).kg-inRange[0].kg;
+  note.textContent = inRange.length>1
+    ? `${d<0?"▼ Lost":d>0?"▲ Gained":"•"} ${Math.abs(d).toFixed(1)} kg across ${inRange.length} weigh-ins in this period.`
+    : `One weigh-in in this period: ${inRange[0].kg.toFixed(1)} kg. Log another to see the trend.`;
 }
 function drawCalChart(rows){
   const W=480,H=180,pad=6,bw=(W-pad*2)/rows.length;
@@ -647,7 +746,7 @@ document.getElementById("importFile").addEventListener("change",e=>{
   r.onload=()=>{ try{
     const d=JSON.parse(r.result);
     if(!d.settings||!Array.isArray(d.foods)) throw 0;
-    DB=d; save(); toast("Backup restored"); renderToday(); renderSleepList();
+    DB={...structuredClone(DEFAULTS), ...d, settings:{...DEFAULTS.settings, ...d.settings}}; save(); toast("Backup restored"); renderToday(); renderSleepList();
   }catch{ toast("Invalid backup file"); } };
   r.readAsText(f);
 });
@@ -659,7 +758,7 @@ document.getElementById("wipeBtn").addEventListener("click",()=>{
 let toastTimer;
 function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2200); }
 /* default dates */
-["fDate","aDate","sDate"].forEach(id=>document.getElementById(id).value=todayStr());
+["fDate","aDate","sDate","wDate"].forEach(id=>document.getElementById(id).value=todayStr());
 refreshMet();
 renderToday(); renderSleepList();
 /* service worker */
