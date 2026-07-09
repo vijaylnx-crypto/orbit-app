@@ -272,14 +272,19 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 "use strict";
 /* ============ data layer ============ */
 const KEY = "orbit-data-v1";
-const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500}, foods:[], activities:[], sleeps:[], weights:[] };
+const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500}, foods:[], activities:[], sleeps:[], weights:[], myFoods:[] };
 let DB = load();
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
     if(!raw) return structuredClone(DEFAULTS);
     const d = JSON.parse(raw);
-    return { ...structuredClone(DEFAULTS), ...d, settings:{...DEFAULTS.settings, ...(d.settings||{})} };
+    const db = { ...structuredClone(DEFAULTS), ...d, settings:{...DEFAULTS.settings, ...(d.settings||{})} };
+    /* one-time seed of the personal dictionary from existing log history */
+    if(!db.myFoods.length && db.foods.length){
+      [...db.foods].sort((a,b)=>a.date.localeCompare(b.date)).forEach(f=>_remember(db.myFoods, f.name, f.cal, f.date));
+    }
+    return db;
   }catch(e){ return structuredClone(DEFAULTS); }
 }
 function save(){ localStorage.setItem(KEY, JSON.stringify(DB)); }
@@ -370,6 +375,28 @@ function estimateCalories(text){
   const { base, qty } = parseFoodEntry(text);
   const f = lookupFood(base);
   return f ? { kcal: Math.round(f.kcal * qty), qty, per: f.kcal, unit: f.unit, match: f.names[0] } : null;
+}
+
+/* ---- personal food dictionary: learns every food you log ---- */
+function _remember(list, name, cal, date){
+  const key = String(name).trim().toLowerCase();
+  if(!key) return;
+  const hit = list.find(m=>m.key===key);
+  if(hit){ hit.cal = cal; hit.count++; hit.last = date; hit.name = String(name).trim(); }
+  else list.push({ key, name:String(name).trim(), cal, count:1, last:date });
+  if(list.length > 200){ // prune least-used, oldest
+    list.sort((a,b)=> b.count-a.count || b.last.localeCompare(a.last));
+    list.length = 200;
+  }
+}
+function rememberFood(name, cal){ _remember(DB.myFoods, name, cal, todayStr()); }
+function searchMyFoods(q){
+  const s = String(q).trim().toLowerCase();
+  if(!s) return [];
+  return DB.myFoods
+    .filter(m=>m.key.includes(s))
+    .sort((a,b)=> b.count-a.count || b.last.localeCompare(a.last))
+    .slice(0,4);
 }
 
 /* ============ aggregation ============ */
@@ -490,19 +517,47 @@ document.getElementById("logSeg").addEventListener("click", e=>{
   document.getElementById("wtForm").style.display = b.dataset.mode==="weight"?"":"none";
   if(b.dataset.mode==="weight") renderWtList();
 });
-/* quick food chips */
-document.getElementById("foodChips").innerHTML = QUICK_FOODS.map(([n,c])=>`<button class="chip" data-n="${n}" data-c="${c}">${n} · ${c}</button>`).join("");
+/* suggestion chips: quick-adds when empty; personal ★ + database matches while typing */
+function renderFoodChips(query){
+  const box = document.getElementById("foodChips");
+  const q = String(query||"").replace(/\([^)]*\)/g,"").trim();
+  if(!q){
+    box.innerHTML = QUICK_FOODS.map(([n,c])=>`<button class="chip" data-n="${esc(n)}" data-c="${c}" data-src="db">${esc(n)} · ${c}</button>`).join("");
+    return;
+  }
+  const mine = searchMyFoods(q);
+  const mineKeys = new Set(mine.map(m=>m.key));
+  const db = q.length>=3 ? FOOD_DB.filter(f=>f.names.some(n=>n.includes(q.toLowerCase())))
+      .filter(f=>!mineKeys.has(f.names[0])).slice(0, 6-mine.length) : [];
+  box.innerHTML =
+    mine.map(m=>`<button class="chip" data-n="${esc(m.name)}" data-c="${m.cal}" data-src="mine" style="border-color:var(--lunar)">★ ${esc(m.name)} · ${m.cal}</button>`).join("") +
+    db.map(f=>`<button class="chip" data-n="${esc(f.names[0])}" data-c="${f.kcal}" data-src="db">${esc(f.names[0])} · ${f.kcal}/${f.unit}</button>`).join("");
+}
+renderFoodChips("");
 document.getElementById("foodChips").addEventListener("click", e=>{
   const c=e.target.closest(".chip"); if(!c) return;
   document.getElementById("fName").value=c.dataset.n;
   document.getElementById("fCal").value=c.dataset.c;
-  fCalAuto = true; showFoodHint(c.dataset.n);
+  fCalAuto = false; // chip choice is a confirmed value; don't recompute over it
+  const hint=document.getElementById("foodHint");
+  hint.style.display="";
+  hint.textContent = c.dataset.src==="mine"
+    ? `★ From your history — ${c.dataset.c} kcal as last logged. Edit if needed.`
+    : `☄ ${c.dataset.n}: ${c.dataset.c} kcal (average). Edit if needed.`;
 });
 /* auto-calc calories from typed name + (quantity) */
 let fCalAuto = true; // only overwrite calories while they're still auto-derived
 document.getElementById("fCal").addEventListener("input", ()=>{ fCalAuto = false; });
 function showFoodHint(text){
   const hint = document.getElementById("foodHint");
+  /* your own foods win over generic averages */
+  const mineExact = DB.myFoods.find(m=>m.key===String(text).trim().toLowerCase());
+  if(mineExact){
+    if(fCalAuto) document.getElementById("fCal").value = mineExact.cal;
+    hint.style.display = "";
+    hint.textContent = `★ From your history — ${mineExact.cal} kcal as last logged. Edit if needed.`;
+    return;
+  }
   const est = estimateCalories(text);
   if(est && fCalAuto){
     document.getElementById("fCal").value = est.kcal;
@@ -516,7 +571,7 @@ function showFoodHint(text){
     if(fCalAuto) document.getElementById("fCal").value = "";
   }
 }
-document.getElementById("fName").addEventListener("input", e=>showFoodHint(e.target.value));
+document.getElementById("fName").addEventListener("input", e=>{ showFoodHint(e.target.value); renderFoodChips(e.target.value); });
 document.getElementById("addFood").addEventListener("click", ()=>{
   const name=document.getElementById("fName").value.trim();
   const cal=parseInt(document.getElementById("fCal").value,10);
@@ -524,9 +579,10 @@ document.getElementById("addFood").addEventListener("click", ()=>{
   const date=document.getElementById("fDate").value || todayStr();
   if(!name) return toast("Enter a food name");
   if(!cal || cal<1) return toast("Enter valid calories");
-  DB.foods.push({id:uid(),date,name,cal,meal}); save();
+  DB.foods.push({id:uid(),date,name,cal,meal});
+  rememberFood(name, cal); save();
   document.getElementById("fName").value=""; document.getElementById("fCal").value="";
-  document.getElementById("foodHint").style.display="none"; fCalAuto=true;
+  document.getElementById("foodHint").style.display="none"; fCalAuto=true; renderFoodChips("");
   toast("Food logged ☀️"); show("today");
 });
 /* activity */
@@ -764,7 +820,7 @@ renderToday(); renderSleepList();
 /* service worker */
 if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 /* expose for tests */
-window.__orbit = { sleepMinutes, metCalories, rangeReport, dayTotals, lastNDates, ymd, estimateCalories, parseFoodEntry };
+window.__orbit = { sleepMinutes, metCalories, rangeReport, dayTotals, lastNDates, ymd, estimateCalories, parseFoodEntry, searchMyFoods, rememberFood };
 </script>
 </body>
 </html>
