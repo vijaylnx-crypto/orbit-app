@@ -573,7 +573,9 @@ function rangeReport(days){
 
 /* ============ UI: navigation ============ */
 const screens = ["today","log","sleep","reports","health"];
-document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.scr)));
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{ show(b.dataset.scr); window.scrollTo(0,0); }));
+/* redraw whichever tab is open, without leaving it */
+function refreshScreen(){ show(screens.find(s=>document.getElementById("scr-"+s).classList.contains("active"))||"today"); }
 function show(name){
   screens.forEach(s=>document.getElementById("scr-"+s).classList.toggle("active", s===name));
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.scr===name));
@@ -747,7 +749,7 @@ document.getElementById("addFood").addEventListener("click", ()=>{
   rememberFood(name, cal, prot); save();
   document.getElementById("fName").value=""; document.getElementById("fCal").value=""; document.getElementById("fProt").value="";
   document.getElementById("foodHint").style.display="none"; fCalAuto=true; fProtAuto=true; renderFoodChips("");
-  toast("Food logged ☀️"); show("today");
+  toast(`${name.length>24?name.slice(0,23)+"…":name} added. ${dayTotals(date).kcalIn.toLocaleString()} kcal ${date===todayStr()?"today":"on "+niceDate(date)}`);
 });
 /* activity */
 const aType=document.getElementById("aType");
@@ -771,7 +773,7 @@ document.getElementById("addAct").addEventListener("click", ()=>{
   if(!cal || cal<1) return toast("Enter calories burned");
   DB.activities.push({id:uid(),date,name:a.name,minutes:min,cal}); save();
   document.getElementById("aMin").value=""; document.getElementById("aCal").value="";
-  toast("Activity logged 🔥"); show("today");
+  toast(`${a.name} added. ${dayTotals(date).kcalAct.toLocaleString()} kcal active ${date===todayStr()?"today":"on "+niceDate(date)}`);
 });
 
 /* ============ Weight tracking ============ */
@@ -788,7 +790,7 @@ document.getElementById("addWt").addEventListener("click", ()=>{
   const latest=lastOf(sortedWeights());
   if(latest){ DB.settings.weight=latest.kg; syncBurn(); }
   save(); document.getElementById("wKg").value="";
-  renderWtList(); refreshMet(); show("today");
+  renderWtList(); refreshMet();
 });
 function renderWtList(){
   const list=document.getElementById("wtList");
@@ -825,7 +827,7 @@ document.getElementById("addSleep").addEventListener("click", ()=>{
   const existing = DB.sleeps.findIndex(s=>s.date===date);
   const rec={id:uid(),date,bed,wake,minutes,quality};
   if(existing>=0){ DB.sleeps[existing]=rec; toast("Sleep updated 🌙"); } else { DB.sleeps.push(rec); toast("Sleep logged 🌙"); }
-  save(); renderSleepList(); show("today");
+  save(); renderSleepList();
 });
 function renderSleepList(){
   const list=document.getElementById("sleepList");
@@ -983,7 +985,7 @@ document.getElementById("saveSettings").addEventListener("click",()=>{
   DB.settings={...DB.settings,goal:g,weight:w,sleepGoal:s,proteinGoal:pgoal,baseAuto:!!DB.profile&&document.getElementById("setAuto").checked};
   if(DB.settings.baseAuto) syncBurn(); else setBurn(base);
   save(); refreshMet();
-  modal.classList.remove("open"); toast("Settings saved"); renderToday();
+  modal.classList.remove("open"); toast("Settings saved"); refreshScreen();
 });
 document.getElementById("exportBtn").addEventListener("click",()=>{
   const blob=new Blob([JSON.stringify(DB,null,2)],{type:"application/json"});
@@ -997,7 +999,7 @@ document.getElementById("importFile").addEventListener("change",e=>{
   r.onload=()=>{ try{
     const d=JSON.parse(r.result);
     if(!d.settings||!Array.isArray(d.foods)) throw 0;
-    DB=normalize(d); syncBurn(); save(); toast("Backup restored"); renderToday(); renderSleepList();
+    DB=normalize(d); syncBurn(); save(); toast("Backup restored"); refreshMet(); renderWtList(); refreshScreen();
   }catch{ toast("Invalid backup file"); } };
   r.readAsText(f);
 });
@@ -1205,7 +1207,16 @@ $("scr-health").addEventListener("click",e=>{
 let toastTimer;
 function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2200); }
 /* default dates */
-["fDate","aDate","sDate","wDate"].forEach(id=>document.getElementById(id).value=todayStr());
+const DATE_FIELDS=["fDate","aDate","sDate","wDate"]; let shownDay=todayStr();
+DATE_FIELDS.forEach(id=>document.getElementById(id).value=shownDay);
+/* app left open overnight: move untouched dates to the new day */
+function checkNewDay(){
+  const t=todayStr(); if(t===shownDay) return;
+  DATE_FIELDS.forEach(id=>{ const el=document.getElementById(id); if(el.value===shownDay) el.value=t; });
+  shownDay=t; syncBurn(); save(); refreshScreen();
+}
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) checkNewDay(); });
+window.addEventListener("focus",checkNewDay);
 syncBurn(); save(); refreshMet();
 renderToday(); renderSleepList();
 if(!DB.profile && !sessionStorage.getItem("orbit-later")) openProfile();
