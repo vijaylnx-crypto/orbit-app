@@ -7,9 +7,10 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Orbit — Health Tracker</title>
+<title>Orbit Health Tracker</title>
 <style>
 :root{
+  color-scheme:dark;
   --void:#0A0D1E; --nebula:#141A33; --nebula-2:#1B2244; --line:#262E55;
   --starlight:#E8EBFA; --comet:#8B93C4;
   --solar:#FFB454; --aurora:#53E6C5; --lunar:#A78BFA; --danger:#FF6B81;
@@ -105,6 +106,25 @@ nav button.on .ic{filter:drop-shadow(0 0 6px rgba(167,139,250,.8))}
 .toast.show{opacity:1}
 .note{font-size:12.5px;color:var(--comet);margin-top:8px}
 hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
+.sheet textarea{width:100%;background:var(--void);border:1px solid var(--line);border-radius:12px;color:var(--starlight);padding:12px;font:inherit;font-size:16px;outline:none;resize:vertical;min-height:52px}
+textarea:focus{border-color:var(--lunar)}
+.chip.on{background:var(--lunar);color:#0A0D1E;border-color:var(--lunar);font-weight:700}
+.opt{display:block;width:100%;text-align:left;background:var(--void);border:1px solid var(--line);border-radius:12px;color:var(--starlight);padding:12px;margin-top:8px;font:inherit;cursor:pointer}
+.opt.on{border-color:var(--lunar);background:var(--nebula-2)}
+.opt b{display:block;font-size:14.5px}.opt span{font-size:12.5px;color:var(--comet)}
+.flag{border-left:4px solid var(--comet);background:var(--void);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13.5px}
+.flag b{display:block;font-size:14px;margin-bottom:2px}
+.flag.urgent{border-color:var(--danger);background:rgba(255,107,129,.14)}.flag.doctor{border-color:var(--danger)}.flag.watch{border-color:var(--solar)}.flag.ok{border-color:var(--aurora)}
+.lv{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
+.lv.check,.lv.blank{border-color:var(--solar)}
+.lv .top{display:flex;align-items:center;gap:8px}.lv .top .n{flex:1;font-weight:600;font-size:14.5px}
+.lv input[type=number]{width:96px;padding:9px;text-align:right}.lv .u{font-size:12px;color:var(--comet);width:52px}
+.lv .src{font-size:11.5px;color:var(--comet);margin-top:6px;word-break:break-word}.lv img{width:100%;border-radius:6px;margin-top:6px;background:#fff}
+.lv .why{font-size:12.5px;color:var(--solar);margin-top:6px}
+.tick{display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:13.5px;color:var(--starlight);margin-top:8px;font-weight:500}
+.tick input{width:20px;height:20px;flex:none;accent-color:var(--aurora)}
+.linkbtn{background:none;border:0;color:var(--lunar);font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:10px 0}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -120,6 +140,11 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 
   <!-- TODAY -->
   <section class="screen active" id="scr-today">
+    <div class="card" id="profPrompt" hidden>
+      <h2>Make your calorie burn personal</h2>
+      <p class="note" style="margin-top:0">Orbit is using a standard 1,500 kcal a day. Add your age, height and weight to get your own figure.</p>
+      <button class="btn lunar" id="promptProfile">Set up my profile</button>
+    </div>
     <div class="card">
       <div class="eyebrow" id="todayDate"></div>
       <div class="dial-wrap">
@@ -251,7 +276,64 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
       <p class="note" id="wtChartNote" style="text-align:center"></p>
     </div>
   </section>
+
+  <!-- HEALTH -->
+  <section class="screen" id="scr-health">
+    <div class="card" id="hProfile"></div>
+    <div class="card" id="hLabs"></div>
+    <div class="card" id="hDiet"></div>
+    <p class="note" style="text-align:center">Orbit supports healthy habits. It does not diagnose or replace your doctor.</p>
+  </section>
 </main>
+
+<!-- PROFILE -->
+<div class="modal" id="profModal"><div class="sheet">
+  <h2><span id="profTitle">Welcome to Orbit</span> <button class="iconbtn" id="profClose" aria-label="Close">✕</button></h2>
+  <p class="note" style="margin-top:0">Your details work out how many calories your body burns at rest. They stay on this phone.</p>
+  <div class="row2">
+    <div><label for="pAge">Age (years)</label><input id="pAge" type="number" min="18" max="100" inputmode="numeric"></div>
+    <div><label for="pSex">Sex</label><select id="pSex"><option value="">Choose</option><option value="m">Male</option><option value="f">Female</option><option value="x">Prefer not to say</option></select></div>
+  </div>
+  <div class="row2">
+    <div><label for="pHeight">Height (cm)</label><input id="pHeight" type="number" min="120" max="230" inputmode="decimal"></div>
+    <div><label for="pWeight">Weight (kg)</label><input id="pWeight" type="number" min="30" max="300" step="0.1" inputmode="decimal"></div>
+  </div>
+  <p class="note">Sex is part of the standard formula. If you skip it, Orbit uses the midpoint.</p>
+  <div class="flag ok" id="pBurn" hidden></div>
+  <label>Do any of these apply to you?</label>
+  <div class="chips" id="pCond"></div>
+  <p class="note">This only decides when Orbit should send you to a doctor first.</p>
+  <button class="btn lunar" id="saveProfile">Save profile</button>
+  <button class="btn ghost" id="profLater">Later</button>
+</div></div>
+
+<!-- LAB REPORT -->
+<div class="modal" id="labModal"><div class="sheet">
+  <h2><span id="labTitle">Lab report</span> <button class="iconbtn" id="labClose" aria-label="Close">✕</button></h2>
+  <div id="labBody"></div>
+</div></div>
+<input type="file" id="labFile" accept="application/pdf,image/jpeg,image/png,image/webp" multiple style="display:none">
+
+<!-- DIET -->
+<div class="modal" id="dietModal"><div class="sheet">
+  <h2>Your current diet <button class="iconbtn" id="dietClose" aria-label="Close">✕</button></h2>
+  <p class="note" style="margin-top:0">Describe a typical day. Rough answers are fine.</p>
+  <label for="dBreak">Weekday breakfast</label><textarea id="dBreak" rows="1" maxlength="300" placeholder="e.g. 2 dosa, chutney, coffee"></textarea>
+  <label for="dLunch">Weekday lunch</label><textarea id="dLunch" rows="1" maxlength="300"></textarea>
+  <label for="dDinner">Weekday dinner</label><textarea id="dDinner" rows="1" maxlength="300"></textarea>
+  <label for="dSnack">Snacks and drinks</label><textarea id="dSnack" rows="1" maxlength="300"></textarea>
+  <label for="dWeekend">What changes at the weekend?</label><textarea id="dWeekend" rows="1" maxlength="300" placeholder="e.g. eat out twice, dessert"></textarea>
+  <label>Food type</label><div class="chips" id="dType"></div>
+  <label>Cuisines you enjoy</label><div class="chips" id="dCuisine"></div>
+  <label>Allergies or intolerances</label><div class="chips" id="dAllergy"></div>
+  <label for="dAvoid">Other allergies, or foods you avoid</label><input id="dAvoid" maxlength="200" autocomplete="off">
+  <div class="row2">
+    <div><label for="dTime">Cooking time a day</label><select id="dTime"><option value="15">Up to 15 min</option><option value="30" selected>Up to 30 min</option><option value="60">Up to 1 hour</option><option value="99">Over 1 hour</option><option value="0">I don't cook</option></select></div>
+    <div><label for="dBudget">Food budget</label><select id="dBudget"><option>Low</option><option selected>Medium</option><option>High</option></select></div>
+  </div>
+  <label>How much do you want to change?</label><div id="dChoice"></div>
+  <button class="btn lunar" id="saveDiet">Save</button>
+</div></div>
 
 <!-- SETTINGS MODAL -->
 <div class="modal" id="settingsModal">
@@ -260,10 +342,11 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
     <label for="setGoal">Daily calorie goal (kcal)</label>
     <input id="setGoal" type="number" min="800" inputmode="numeric">
     <label for="setWeight">Body weight (kg) — used for activity burn</label>
-    <input id="setWeight" type="number" min="20" inputmode="numeric">
+    <input id="setWeight" type="number" min="20" step="0.1" inputmode="decimal">
     <label for="setBase">Resting burn / BMR (kcal per day)</label>
     <input id="setBase" type="number" min="0" inputmode="numeric">
-    <p class="note">Added automatically to every day's calories burned. Set 0 to turn off.</p>
+    <label class="tick" id="setAutoRow"><input type="checkbox" id="setAuto"> <span>Calculate from my profile (updates when my weight changes)</span></label>
+    <p class="note">Added to every day's calories burned. A change applies from today, so past days keep their old figure.</p>
     <label for="setProt">Protein goal (g/day) — 0 = auto (1.4 g × kg)</label>
     <input id="setProt" type="number" min="0" max="400" inputmode="numeric">
     <label for="setSleep">Sleep goal (hours)</label>
@@ -283,29 +366,41 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
   <button data-scr="log"><span class="ic">🛰️</span>Log</button>
   <button data-scr="sleep"><span class="ic">🌙</span>Sleep</button>
   <button data-scr="reports"><span class="ic">✨</span>Reports</button>
+  <button data-scr="health"><span class="ic">🩺</span>Health</button>
 </nav>
 <div class="toast" id="toast"></div>
 
+<script src="health-rules.js"></script>
+<script src="lab-reader.js"></script>
 <script>
 "use strict";
 /* ============ data layer ============ */
 const KEY = "orbit-data-v1";
-const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500, proteinGoal:0}, foods:[], activities:[], sleeps:[], weights:[], myFoods:[] };
+const DEFAULTS = { settings:{goal:2000, weight:70, sleepGoal:8, baseline:1500, proteinGoal:0, baseAuto:false}, foods:[], activities:[], sleeps:[], weights:[], myFoods:[], burnLog:[], profile:null, labs:[], diet:null };
+const clone = o => JSON.parse(JSON.stringify(o));
+/* fills gaps in older data; past days keep the resting burn they had */
+function normalize(d){
+  const db = { ...clone(DEFAULTS), ...d, settings:{...DEFAULTS.settings, ...(d.settings||{})} };
+  ["foods","activities","sleeps","weights","myFoods","burnLog","labs"].forEach(k=>{ if(!Array.isArray(db[k])) db[k]=[]; });
+  if(!db.burnLog.length) db.burnLog=[{from:"0000-01-01",kcal:+db.settings.baseline||0}];
+  return db;
+}
 let DB = load();
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
-    if(!raw) return structuredClone(DEFAULTS);
+    if(!raw) return normalize({});
     const d = JSON.parse(raw);
-    const db = { ...structuredClone(DEFAULTS), ...d, settings:{...DEFAULTS.settings, ...(d.settings||{})} };
+    const db = normalize(d);
     /* one-time seed of the personal dictionary from existing log history */
     if(!db.myFoods.length && db.foods.length){
       [...db.foods].sort((a,b)=>a.date.localeCompare(b.date)).forEach(f=>_remember(db.myFoods, f.name, f.cal, f.date, f.prot!=null?f.prot:null));
     }
     return db;
-  }catch(e){ return structuredClone(DEFAULTS); }
+  }catch(e){ return normalize({}); }
 }
 function save(){ localStorage.setItem(KEY, JSON.stringify(DB)); }
+const lastOf = a => a[a.length-1];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* local-timezone date helpers (never toISOString for dates) */
@@ -409,7 +504,9 @@ function _remember(list, name, cal, date, prot){
 }
 function rememberFood(name, cal, prot){ _remember(DB.myFoods, name, cal, todayStr(), prot); }
 function proteinTarget(){
-  return DB.settings.proteinGoal > 0 ? DB.settings.proteinGoal : Math.round(1.4 * DB.settings.weight);
+  if(DB.settings.proteinGoal > 0) return DB.settings.proteinGoal;
+  if(healthCheck().kidney) return 0; // no automatic protein target when kidneys may be affected
+  return Math.round(1.4 * DB.settings.weight);
 }
 function searchMyFoods(q){
   const s = String(q).trim().toLowerCase();
@@ -420,13 +517,44 @@ function searchMyFoods(q){
     .slice(0,4);
 }
 
+/* ============ profile and resting burn ============ */
+function currentAge(){
+  const p=DB.profile; if(!p) return null;
+  const [y,m,d]=p.ageSet.split("-").map(Number), n=new Date();
+  let yrs=n.getFullYear()-y; if(n.getMonth()+1<m||(n.getMonth()+1===m&&n.getDate()<d)) yrs--;
+  return p.age+Math.max(0,yrs);
+}
+const healthProfile = () => DB.profile ? {...DB.profile, age:currentAge()} : {};
+function autoBurn(){ const p=DB.profile; return p ? OrbitRules.restingBurn({sex:p.sex,age:currentAge(),height:p.height,weight:DB.settings.weight}) : null; }
+function burnOn(date){ let k=DB.burnLog[0].kcal; for(const b of DB.burnLog) if(b.from<=date) k=b.kcal; return k; }
+function setBurn(kcal){
+  DB.settings.baseline=kcal;
+  if(lastOf(DB.burnLog).kcal===kcal) return;
+  const t=todayStr(), nothingLogged=!DB.foods.length&&!DB.activities.length;
+  if(nothingLogged){ DB.burnLog=[{from:"0000-01-01",kcal}]; return; }
+  DB.burnLog=DB.burnLog.filter(b=>b.from<t); DB.burnLog.push({from:t,kcal});
+}
+/* call after weight, profile or age changes */
+function syncBurn(){ if(DB.settings.baseAuto&&DB.profile) setBurn(autoBurn()); }
+
+/* ============ lab results ============ */
+/* newest confirmed value of each marker across all reports, plus the one before it */
+function latestMarkers(){
+  const out={};
+  [...DB.labs].sort((a,b)=>a.date.localeCompare(b.date)||a.saved-b.saved).forEach(l=>{
+    for(const k in l.values) if(OrbitRules.MARKERS[k]) out[k]={...l.values[k],date:l.date,prev:out[k]?{v:out[k].v,date:out[k].date}:null};
+  });
+  return out;
+}
+const healthCheck = () => OrbitRules.assess(latestMarkers(), healthProfile());
+
 /* ============ aggregation ============ */
 function dayTotals(dateStr){
   const dayFoods = DB.foods.filter(f=>f.date===dateStr);
   const kcalIn  = dayFoods.reduce((s,f)=>s+f.cal,0);
   const protein = Math.round(dayFoods.reduce((s,f)=>s+(f.prot||0),0)*10)/10;
   const kcalAct = DB.activities.filter(a=>a.date===dateStr).reduce((s,a)=>s+a.cal,0);
-  const kcalOut = kcalAct + (DB.settings.baseline||0); // resting burn happens every day
+  const kcalOut = kcalAct + burnOn(dateStr); // resting burn happens every day
   const slp = DB.sleeps.find(s=>s.date===dateStr);
   return { kcalIn, kcalAct, kcalOut, protein, sleepMin: slp ? slp.minutes : null };
 }
@@ -444,7 +572,7 @@ function rangeReport(days){
 }
 
 /* ============ UI: navigation ============ */
-const screens = ["today","log","sleep","reports"];
+const screens = ["today","log","sleep","reports","health"];
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.scr)));
 function show(name){
   screens.forEach(s=>document.getElementById("scr-"+s).classList.toggle("active", s===name));
@@ -452,6 +580,7 @@ function show(name){
   if(name==="today") renderToday();
   if(name==="sleep") renderSleepList();
   if(name==="reports") renderReports();
+  if(name==="health") renderHealth();
 }
 
 /* ============ starfield ============ */
@@ -489,6 +618,7 @@ function renderDial(kcalIn,kcalOut,goal){
 /* ============ Today ============ */
 function renderToday(){
   const t = todayStr();
+  document.getElementById("profPrompt").hidden = !!DB.profile;
   document.getElementById("todayDate").textContent = "Mission day — " + niceDate(t);
   const {kcalIn,kcalOut,sleepMin} = dayTotals(t);
   renderDial(kcalIn,kcalOut,DB.settings.goal);
@@ -497,12 +627,12 @@ function renderToday(){
   document.getElementById("stZz").textContent = sleepMin!=null ? fmtH(sleepMin) : "—";
   /* protein strip */
   const pt=proteinTarget(), pv=dayTotals(t).protein;
-  document.getElementById("protStripVal").innerHTML = `${pv} / ${pt} g <span style="color:var(--comet);font-size:12px">${DB.settings.proteinGoal>0?"":"(1.4 g/kg)"}</span>`;
+  document.getElementById("protStripVal").innerHTML = pt ? `${pv} / ${pt} g <span style="color:var(--comet);font-size:12px">${DB.settings.proteinGoal>0?"":"(1.4 g/kg)"}</span>` : `${pv} g <span style="color:var(--comet);font-size:12px">(ask your doctor for a target)</span>`;
   document.getElementById("protBar").style.width = Math.min(100,(pt?pv/pt*100:0)).toFixed(0)+"%";
   /* weight strip: latest + change since first weigh-in */
   const ws = sortedWeights(), strip = document.getElementById("wtStrip");
   if(ws.length){
-    const latest=ws.at(-1), first=ws[0], d=latest.kg-first.kg;
+    const latest=lastOf(ws), first=ws[0], d=latest.kg-first.kg;
     const dtxt = ws.length>1 ? ` <span style="color:${d<0?'var(--aurora)':d>0?'var(--danger)':'var(--comet)'};font-size:13px">${d>0?"▲":d<0?"▼":"•"} ${Math.abs(d).toFixed(1)} kg since ${niceDate(first.date)}</span>` : ` <span style="color:var(--comet);font-size:13px">first weigh-in</span>`;
     document.getElementById("wtStripVal").innerHTML = latest.kg.toFixed(1)+" kg"+dtxt;
     strip.style.display="";
@@ -655,8 +785,8 @@ document.getElementById("addWt").addEventListener("click", ()=>{
   if(i>=0){ DB.weights[i].kg=rounded; toast("Weigh-in updated ⚖️"); }
   else { DB.weights.push({id:uid(),date,kg:rounded}); toast("Weight logged ⚖️"); }
   /* keep activity MET estimates in sync with the latest weigh-in */
-  const latest=sortedWeights().at(-1);
-  if(latest){ DB.settings.weight=Math.round(latest.kg); }
+  const latest=lastOf(sortedWeights());
+  if(latest){ DB.settings.weight=latest.kg; syncBurn(); }
   save(); document.getElementById("wKg").value="";
   renderWtList(); refreshMet(); show("today");
 });
@@ -676,7 +806,9 @@ function renderWtList(){
 }
 document.getElementById("wtList").addEventListener("click", e=>{
   const btn=e.target.closest(".del"); if(!btn) return;
-  const row=btn.closest(".entry"); deleteEntry("weight",row.dataset.id); renderWtList();
+  const row=btn.closest(".entry"); deleteEntry("weight",row.dataset.id);
+  const latest=lastOf(sortedWeights()); if(latest){ DB.settings.weight=latest.kg; syncBurn(); save(); }
+  renderWtList(); refreshMet();
 });
 
 let quality=4;
@@ -754,7 +886,7 @@ function drawProtChart(rows){
   const gy=y(target);
   document.getElementById("protChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
     <line x1="${pad}" x2="${W-pad}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="#8B93C4" stroke-dasharray="4 4" stroke-width="1"/>
-    <text x="${W-pad}" y="${(gy-4).toFixed(1)}" text-anchor="end" font-size="10" fill="#8B93C4">target ${target}g</text>
+    <text x="${W-pad}" y="${(gy-4).toFixed(1)}" text-anchor="end" font-size="10" fill="#8B93C4">${target?`target ${target}g`:""}</text>
     ${bars}</svg>`;
 }
 function drawWeightChart(days){
@@ -764,7 +896,7 @@ function drawWeightChart(days){
   const all=sortedWeights();
   if(!inRange.length){
     el.innerHTML="";
-    note.textContent = all.length ? `No weigh-ins in this period. Latest: ${all.at(-1).kg.toFixed(1)} kg on ${niceDate(all.at(-1).date)}.` : "Log your weight from the Log tab to start the trend.";
+    note.textContent = all.length ? `No weigh-ins in this period. Latest: ${lastOf(all).kg.toFixed(1)} kg on ${niceDate(lastOf(all).date)}.` : "Log your weight from the Log tab to start the trend.";
     return;
   }
   const W=480,H=160,padX=14,padT=14,padB=22;
@@ -779,7 +911,7 @@ function drawWeightChart(days){
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
     ${pts.length>1?`<polyline points="${pts.join(" ")}" fill="none" stroke="#E8EBFA" stroke-width="2" stroke-linejoin="round" opacity="0.85"/>`:""}
     ${dots}${labels}</svg>`;
-  const d=inRange.at(-1).kg-inRange[0].kg;
+  const d=lastOf(inRange).kg-inRange[0].kg;
   note.textContent = inRange.length>1
     ? `${d<0?"▼ Lost":d>0?"▲ Gained":"•"} ${Math.abs(d).toFixed(1)} kg across ${inRange.length} weigh-ins in this period.`
     : `One weigh-in in this period: ${inRange[0].kg.toFixed(1)} kg. Log another to see the trend.`;
@@ -829,6 +961,8 @@ document.getElementById("btnSettings").addEventListener("click",()=>{
   document.getElementById("setGoal").value=DB.settings.goal;
   document.getElementById("setWeight").value=DB.settings.weight;
   document.getElementById("setBase").value=DB.settings.baseline;
+  const au=document.getElementById("setAuto"); au.checked=!!(DB.settings.baseAuto&&DB.profile);
+  document.getElementById("setAutoRow").hidden=!DB.profile; document.getElementById("setBase").disabled=au.checked;
   document.getElementById("setProt").value=DB.settings.proteinGoal;
   document.getElementById("setSleep").value=DB.settings.sleepGoal;
   modal.classList.add("open");
@@ -837,7 +971,7 @@ document.getElementById("closeSettings").addEventListener("click",()=>modal.clas
 modal.addEventListener("click",e=>{ if(e.target===modal) modal.classList.remove("open"); });
 document.getElementById("saveSettings").addEventListener("click",()=>{
   const g=parseInt(document.getElementById("setGoal").value,10);
-  const w=parseInt(document.getElementById("setWeight").value,10);
+  const w=Math.round(parseFloat(document.getElementById("setWeight").value)*10)/10;
   const base=parseInt(document.getElementById("setBase").value,10);
   const s=parseFloat(document.getElementById("setSleep").value);
   if(!g||g<800) return toast("Goal must be ≥ 800 kcal");
@@ -846,7 +980,9 @@ document.getElementById("saveSettings").addEventListener("click",()=>{
   const pgoal=parseInt(document.getElementById("setProt").value,10);
   if(isNaN(pgoal)||pgoal<0||pgoal>400) return toast("Protein goal: 0–400 g");
   if(!s||s<4) return toast("Sleep goal must be ≥ 4h");
-  DB.settings={goal:g,weight:w,sleepGoal:s,baseline:base,proteinGoal:pgoal}; save();
+  DB.settings={...DB.settings,goal:g,weight:w,sleepGoal:s,proteinGoal:pgoal,baseAuto:!!DB.profile&&document.getElementById("setAuto").checked};
+  if(DB.settings.baseAuto) syncBurn(); else setBurn(base);
+  save(); refreshMet();
   modal.classList.remove("open"); toast("Settings saved"); renderToday();
 });
 document.getElementById("exportBtn").addEventListener("click",()=>{
@@ -861,12 +997,208 @@ document.getElementById("importFile").addEventListener("change",e=>{
   r.onload=()=>{ try{
     const d=JSON.parse(r.result);
     if(!d.settings||!Array.isArray(d.foods)) throw 0;
-    DB={...structuredClone(DEFAULTS), ...d, settings:{...DEFAULTS.settings, ...d.settings}}; save(); toast("Backup restored"); renderToday(); renderSleepList();
+    DB=normalize(d); syncBurn(); save(); toast("Backup restored"); renderToday(); renderSleepList();
   }catch{ toast("Invalid backup file"); } };
   r.readAsText(f);
 });
 document.getElementById("wipeBtn").addEventListener("click",()=>{
-  if(confirm("Erase all Orbit data on this device?")){ DB=structuredClone(DEFAULTS); save(); toast("All data erased"); renderToday(); renderSleepList(); }
+  if(confirm("Erase all Orbit data on this device?")){ DB=normalize({}); save(); toast("All data erased"); modal.classList.remove("open"); show("today"); renderSleepList(); }
+});
+
+/* ============ Health: profile ============ */
+const $ = id => document.getElementById(id);
+$("setAuto").addEventListener("change",e=>{ $("setBase").disabled=e.target.checked; if(e.target.checked){
+  const w=parseFloat($("setWeight").value)||DB.settings.weight, p=healthProfile();
+  $("setBase").value=OrbitRules.restingBurn({sex:p.sex,age:p.age,height:p.height,weight:w}); } });
+function chipGroup(id,items,multi,noneLabel){
+  const el=$(id), all=noneLabel?[["none",noneLabel],...items]:items; let sel=new Set();
+  const draw=()=>{ el.innerHTML=all.map(([k,l])=>`<button type="button" class="chip ${sel.has(k)?"on":""}" aria-pressed="${sel.has(k)}" data-k="${esc(k)}">${esc(l)}</button>`).join(""); };
+  el.addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(!b) return; const k=b.dataset.k, had=sel.has(k);
+    if(!multi||k==="none") sel.clear(); else sel.delete("none");
+    if(had) sel.delete(k); else sel.add(k); draw(); });
+  draw();
+  return { get:()=>[...sel], set:a=>{ sel=new Set(a||[]); draw(); } };
+}
+const condChips = chipGroup("pCond", Object.entries(OrbitRules.CONDITIONS), true, "None of these");
+function readProfileForm(){
+  return { age:parseInt($("pAge").value,10), sex:$("pSex").value, height:parseFloat($("pHeight").value), weight:Math.round(parseFloat($("pWeight").value)*10)/10 };
+}
+function profileError(f){
+  if(!f.age||f.age>100) return "Enter your age";
+  if(f.age<18) return "Orbit's formulas are for adults, 18 and over";
+  if(!f.sex) return "Choose an option for sex";
+  if(!f.height||f.height<120||f.height>230) return "Enter height in cm (120 to 230)";
+  if(!f.weight||f.weight<30||f.weight>300) return "Enter weight in kg (30 to 300)";
+  return null;
+}
+function previewBurn(){
+  const f=readProfileForm(), el=$("pBurn"), ok=!profileError(f); el.hidden=!ok;
+  if(ok) el.innerHTML=`<b>Your resting burn: about ${OrbitRules.restingBurn(f).toLocaleString()} kcal a day</b>This is an estimate and can be off by 10% or more. Activities you log are added on top.`;
+}
+["pAge","pSex","pHeight","pWeight"].forEach(id=>$(id).addEventListener("input",previewBurn));
+function openProfile(){
+  const p=DB.profile;
+  $("profTitle").textContent=p?"Your profile":"Welcome to Orbit";
+  $("pAge").value=p?currentAge():""; $("pSex").value=p?p.sex:""; $("pHeight").value=p?p.height:"";
+  $("pWeight").value=p||DB.weights.length?DB.settings.weight:"";
+  condChips.set(p?(p.conditions.length?p.conditions:["none"]):[]);
+  $("profLater").hidden=!!p; previewBurn(); $("profModal").classList.add("open");
+}
+function closeProfile(){ $("profModal").classList.remove("open"); if(!DB.profile) sessionStorage.setItem("orbit-later","1"); }
+$("profClose").addEventListener("click",closeProfile); $("profLater").addEventListener("click",closeProfile);
+$("promptProfile").addEventListener("click",openProfile);
+$("saveProfile").addEventListener("click",()=>{
+  const f=readProfileForm(), err=profileError(f); if(err) return toast(err);
+  const c=condChips.get(); if(!c.length) return toast("Choose any conditions, or None of these");
+  const first=!DB.profile, sameAge=DB.profile&&currentAge()===f.age;
+  DB.profile={age:sameAge?DB.profile.age:f.age, ageSet:sameAge?DB.profile.ageSet:todayStr(), sex:f.sex, height:f.height, conditions:c.filter(x=>x!=="none")};
+  if(f.weight!==DB.settings.weight||!DB.weights.length){
+    const i=DB.weights.findIndex(w=>w.date===todayStr());
+    if(i>=0) DB.weights[i].kg=f.weight; else DB.weights.push({id:uid(),date:todayStr(),kg:f.weight});
+    DB.settings.weight=f.weight;
+  }
+  if(first) DB.settings.baseAuto=true;
+  syncBurn(); save(); refreshMet(); $("profModal").classList.remove("open"); toast("Profile saved");
+  renderToday(); renderHealth();
+});
+
+/* ============ Health: lab report ============ */
+let labFiles=null, labRun=0;
+const fmtV=(k,v)=>String(+(+v).toFixed(OrbitRules.MARKERS[k].dp));
+const fmtRef=r=>!r?"":r.lo!=null&&r.hi!=null?`${r.lo} to ${r.hi}`:r.hi!=null?`up to ${r.hi}`:`${r.lo} or more`;
+$("labFile").addEventListener("change",e=>{ const f=[...e.target.files]; e.target.value=""; if(f.length){ labFiles=f; processLab(); } });
+function closeLab(){ labRun++; labFiles=null; $("labModal").classList.remove("open"); $("labBody").innerHTML=""; }
+$("labClose").addEventListener("click",closeLab);
+async function processLab(password){
+  const run=++labRun; $("labTitle").textContent="Reading your report";
+  $("labBody").innerHTML=`<p id="labProg" role="status">Starting</p><p class="note">This happens on your phone. The first report takes longer while Orbit downloads its reader, and a photo can take a minute.</p>`;
+  $("labModal").classList.add("open");
+  if(labFiles.some(f=>f.size>25*1024*1024)) return labError("That file is over 25 MB. Try a smaller PDF or photo.");
+  try{
+    const res=await OrbitLab.readReport(labFiles,{password,onProgress:m=>{ const p=$("labProg"); if(run===labRun&&p) p.textContent=m.charAt(0).toUpperCase()+m.slice(1); }});
+    if(run===labRun) reviewLab(res);
+  }catch(e){
+    if(run!==labRun) return;
+    if(e.message==="password"||e.message==="badpassword") return askPassword(e.message==="badpassword");
+    labError({type:"Orbit can read PDF, JPG and PNG files.",image:"Orbit could not open that photo. Save it as JPG and try again.",pdf:"Orbit could not open that PDF. It may be damaged.",
+      empty:"Orbit found no test results it knows in that file. Try the original PDF from your lab, or a sharper, well-lit photo taken straight on."}[e.message]
+      ||"The report reader could not load. Check your internet connection and try again. After the first time it works offline.");
+  }
+}
+function labError(msg){
+  $("labTitle").textContent="Could not read the report";
+  $("labBody").innerHTML=`<div class="flag watch">${esc(msg)}</div><button class="btn lunar" id="labRetry">Choose another file</button>`;
+  $("labRetry").addEventListener("click",()=>$("labFile").click());
+}
+function askPassword(bad){
+  $("labTitle").textContent="This PDF is locked";
+  $("labBody").innerHTML=`<p class="note" style="margin-top:0">Labs often use your birth date or phone number. Check their email or message. Orbit does not save the password.</p>
+    ${bad?`<div class="flag doctor">That password did not work.</div>`:""}<label for="labPw">PDF password</label><input id="labPw" type="password" autocomplete="off"><button class="btn lunar" id="labUnlock">Open report</button>`;
+  $("labUnlock").addEventListener("click",()=>{ const v=$("labPw").value; if(v) processLab(v); });
+}
+function labRow(k,x){
+  const m=OrbitRules.MARKERS[k], st=x?x.status:"none";
+  return `<div class="lv ${st}" data-k="${k}"><div class="top"><span class="n">${esc(m.label)}</span>
+    <input type="number" step="any" inputmode="decimal" aria-label="${esc(m.label)}" value="${x&&x.v!=null?fmtV(k,x.v):""}"><span class="u">${esc(m.unit)}</span></div>
+    ${x&&x.ref?`<div class="src">Lab's range: ${esc(fmtRef(x.ref))}</div>`:""}
+    ${x&&x.crop?`<img alt="Part of your report showing ${esc(m.label)}" src="${x.crop}">`:x&&x.line?`<div class="src">From your report: ${esc(x.line.slice(0,160))}</div>`:""}
+    ${st==="blank"?`<div class="why">${esc(x.why)}. Type it from your report, or leave it blank.</div>`:""}
+    ${st==="check"?`<div class="why">Please check: ${esc(x.why)}.</div><label class="tick"><input type="checkbox" class="rowok"> <span>This matches my report</span></label>`:""}</div>`;
+}
+function reviewLab(res){
+  const keys=Object.keys(OrbitRules.MARKERS), found=keys.filter(k=>res.values[k]), rest=keys.filter(k=>!res.values[k]);
+  $("labTitle").textContent="Check your results";
+  $("labBody").innerHTML=`<p class="note" style="margin-top:0">Orbit read ${found.length} result${found.length===1?"":"s"} from your ${esc(res.source||"report")}. Compare each one with the report and fix any mistakes. One wrong digit can hide a problem.</p>
+    <label for="labDate">Sample date</label><input id="labDate" type="date" max="${todayStr()}" value="${res.date||""}">
+    ${res.date?"":`<p class="note">Orbit could not find the date. Please add it.</p>`}
+    <div id="labRows">${found.map(k=>labRow(k,res.values[k])).join("")}</div>
+    ${rest.length?`<button class="linkbtn" id="labMore">Show ${rest.length} tests not found</button><div id="labRest" hidden>${rest.map(k=>labRow(k,null)).join("")}</div>`:""}
+    <label class="tick" style="margin-top:16px"><input type="checkbox" id="labAll"> <span>I have compared every value with my report</span></label>
+    <button class="btn aurora" id="labSave">Save results</button>`;
+  $("labModal").classList.add("open");
+  if(rest.length) $("labMore").addEventListener("click",()=>{ $("labRest").hidden=false; $("labMore").hidden=true; });
+  $("labSave").addEventListener("click",()=>{
+    const date=$("labDate").value; if(!date||date>todayStr()) return toast("Add the sample date");
+    const values={};
+    for(const row of $("labBody").querySelectorAll(".lv")){
+      const k=row.dataset.k, m=OrbitRules.MARKERS[k], inp=row.querySelector("input[type=number]");
+      if(!inp.validity.valid&&inp.validity.badInput){ inp.focus(); return toast(m.label+": enter a number"); }
+      if(inp.value==="") continue;
+      const v=parseFloat(inp.value);
+      if(!(v>=m.min&&v<=m.max)){ inp.scrollIntoView({block:"center"}); inp.focus(); return toast(`${m.label}: ${v} looks wrong, check it`); }
+      const tick=row.querySelector(".rowok");
+      if(tick&&!tick.checked){ row.scrollIntoView({block:"center"}); return toast("Tick "+m.label+" once checked"); }
+      const x=res.values[k]; values[k]={v, ref:x&&x.ref?x.ref:null};
+    }
+    if(!Object.keys(values).length) return toast("Add at least one result");
+    if(!$("labAll").checked) return toast("Confirm you compared the values");
+    DB.labs.push({id:uid(),saved:Date.now(),date,source:res.source||"report",values}); save();
+    closeLab(); toast("Results saved"); show("health"); window.scrollTo(0,$("hLabs").offsetTop-10);
+  });
+}
+
+/* ============ Health: diet ============ */
+const DIET_CHOICES=[["upgrade","Upgrade my current diet","Keep my meals, improve portions, swaps and protein"],["shift","Shift gradually","Replace one or two meals a week"],["new","Start a new plan","A full week of new meals in the cuisines I pick"]];
+const same=a=>a.map(x=>[x,x]);
+const dType=chipGroup("dType",same(["Vegetarian","Vegetarian with egg","Non-vegetarian","Vegan","Jain"]),false);
+const dCuisine=chipGroup("dCuisine",same(["South Indian","North Indian","Other Indian","Mediterranean","East Asian","Middle Eastern","European","American","Mexican"]),true);
+const dAllergy=chipGroup("dAllergy",same(["Milk","Egg","Peanut","Tree nuts","Wheat or gluten","Soy","Fish","Shellfish","Sesame"]),true,"None");
+let dietChoice="upgrade";
+function drawChoice(){ $("dChoice").innerHTML=DIET_CHOICES.map(([k,t,d])=>`<button type="button" class="opt ${k===dietChoice?"on":""}" aria-pressed="${k===dietChoice}" data-k="${k}"><b>${t}</b><span>${d}</span></button>`).join(""); }
+$("dChoice").addEventListener("click",e=>{ const b=e.target.closest(".opt"); if(b){ dietChoice=b.dataset.k; drawChoice(); } });
+const DIET_TEXT={dBreak:"breakfast",dLunch:"lunch",dDinner:"dinner",dSnack:"snacks",dWeekend:"weekend",dAvoid:"avoid"};
+function openDiet(){
+  const d=DB.diet||{}; for(const id in DIET_TEXT) $(id).value=d[DIET_TEXT[id]]||"";
+  dType.set(d.type?[d.type]:[]); dCuisine.set(d.cuisines); dAllergy.set(DB.diet?(d.allergies.length?d.allergies:["none"]):[]);
+  $("dTime").value=d.time||"30"; $("dBudget").value=d.budget||"Medium"; dietChoice=d.choice||"upgrade"; drawChoice();
+  $("dietModal").classList.add("open");
+}
+$("dietClose").addEventListener("click",()=>$("dietModal").classList.remove("open"));
+$("saveDiet").addEventListener("click",()=>{
+  const d={}; for(const id in DIET_TEXT) d[DIET_TEXT[id]]=$(id).value.trim();
+  if(!d.breakfast&&!d.lunch&&!d.dinner) return toast("Describe at least one meal");
+  if(!dType.get().length) return toast("Choose your food type");
+  if(!dAllergy.get().length) return toast("Choose any allergies, or None");
+  if(dietChoice==="new"&&!dCuisine.get().length) return toast("Pick at least one cuisine");
+  DB.diet={...d,type:dType.get()[0],cuisines:dCuisine.get(),allergies:dAllergy.get().filter(x=>x!=="none"),time:$("dTime").value,budget:$("dBudget").value,choice:dietChoice,updated:todayStr()};
+  save(); $("dietModal").classList.remove("open"); toast("Diet saved"); renderHealth();
+});
+
+/* ============ Health: screen ============ */
+const LEVEL_TEXT={urgent:"Contact a doctor today",doctor:"See a doctor before changing your diet or exercise",watch:"Some results to work on",ok:"No red flags in these results"};
+const sexTxt={m:"Male",f:"Female",x:"Sex not given"};
+const fullDate=s=>{ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}); };
+function renderHealth(){
+  const p=DB.profile, chk=healthCheck();
+  $("hProfile").innerHTML=`<div class="eyebrow">Profile</div>`+(p?
+    `<h2>${DB.settings.baseline.toLocaleString()} kcal a day at rest</h2>
+     <p class="note" style="margin-top:0">${currentAge()} years, ${sexTxt[p.sex]||""}, ${esc(p.height)} cm, ${esc(DB.settings.weight)} kg. ${DB.settings.baseAuto?"Updates when you log a new weight.":"You set this figure yourself in Settings."}</p>
+     <button class="btn ghost" data-act="profile">Edit profile</button>`
+    :`<p>Add your age, height and weight to get your personal calorie burn.</p><button class="btn lunar" data-act="profile">Set up my profile</button>`);
+  const mk=latestMarkers(), keys=Object.keys(OrbitRules.MARKERS).filter(k=>mk[k]); let h=`<div class="eyebrow">Lab results</div>`;
+  if(keys.length){
+    h+=`<div class="flag ${chk.level}"><b>${LEVEL_TEXT[chk.level]}</b>${chk.level==="ok"?"This covers only the tests listed below.":""}</div>`;
+    h+=chk.findings.map(f=>`<div class="flag ${f.level}"><b>${esc(f.title)}</b>${esc(f.text)}</div>`).join("")+chk.notes.map(n=>`<p class="note">${esc(n)}</p>`).join("");
+    h+=`<div style="margin-top:12px">`+keys.map(k=>{ const x=mk[k], m=OrbitRules.MARKERS[k], f=chk.findings.find(q=>q.marker===k);
+      return `<div class="entry"><span class="dot" style="background:${f?(f.level==="watch"?"var(--solar)":"var(--danger)"):"var(--aurora)"}"></span><div class="info"><div class="name">${esc(m.label)}</div><div class="meta">${fullDate(x.date)}${x.prev?`, was ${fmtV(k,x.prev.v)}`:""}</div></div><span class="amt">${fmtV(k,x.v)} ${esc(m.unit)}</span></div>`; }).join("")+`</div>`;
+    const last=[...DB.labs].sort((a,b)=>b.date.localeCompare(a.date))[0], [y,mo,d]=last.date.split("-").map(Number), due=new Date(y,mo-1,d+84);
+    h+=`<p class="note">12-week retest: around ${fullDate(ymd(due))}, unless your doctor wants it sooner.</p>`;
+    h+=`<button class="btn lunar" data-act="lab">Upload a new report</button><hr class="sep"><div class="eyebrow">Saved reports</div>`+
+      [...DB.labs].sort((a,b)=>b.date.localeCompare(a.date)).map(l=>`<div class="entry" data-lab="${esc(l.id)}"><div class="info"><div class="name">${fullDate(l.date)}</div><div class="meta">${Object.keys(l.values).length} results from ${esc(l.source)}</div></div><button class="del" data-act="dellab" aria-label="Delete report">✕</button></div>`).join("");
+  } else h+=`<p>Upload the PDF or a photo of your lab report. Orbit reads it on your phone, and you check the values before saving.</p><button class="btn lunar" data-act="lab">Upload lab report</button>`;
+  $("hLabs").innerHTML=h;
+  const d=DB.diet;
+  $("hDiet").innerHTML=`<div class="eyebrow">Diet</div>`+(d?
+    `<h2>${esc((DIET_CHOICES.find(c=>c[0]===d.choice)||DIET_CHOICES[0])[1])}</h2><p class="note" style="margin-top:0">${esc([d.type,...d.cuisines].join(", "))}. Allergies: ${esc(d.allergies.join(", ")||"none")}.${d.avoid?" Avoiding: "+esc(d.avoid)+".":""}</p>`+
+    (chk.holds.length?`<div class="flag doctor"><b>Speak to your doctor first</b>You listed: ${esc(chk.holds.join(", "))}. Orbit will not suggest a diet or exercise plan until your doctor agrees.</div>`:
+     chk.planPaused?`<div class="flag doctor"><b>Plan on hold</b>Your results need a doctor's view before any diet or exercise plan.</div>`:
+     `<p class="note">Weekly meal and exercise plans arrive in the next update.</p>`)+`<button class="btn ghost" data-act="diet">Edit diet</button>`
+    :`<p>Tell Orbit what you eat now and how much you want to change.</p><button class="btn lunar" data-act="diet">Answer diet questions</button>`);
+}
+$("scr-health").addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return; const a=b.dataset.act;
+  if(a==="profile") openProfile(); if(a==="diet") openDiet(); if(a==="lab") $("labFile").click();
+  if(a==="dellab"&&confirm("Delete this report's results?")){ const id=b.closest("[data-lab]").dataset.lab; DB.labs=DB.labs.filter(l=>l.id!==id); save(); renderHealth(); }
 });
 
 /* ============ misc ============ */
@@ -874,12 +1206,13 @@ let toastTimer;
 function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2200); }
 /* default dates */
 ["fDate","aDate","sDate","wDate"].forEach(id=>document.getElementById(id).value=todayStr());
-refreshMet();
+syncBurn(); save(); refreshMet();
 renderToday(); renderSleepList();
+if(!DB.profile && !sessionStorage.getItem("orbit-later")) openProfile();
 /* service worker */
 if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 /* expose for tests */
-window.__orbit = { sleepMinutes, metCalories, rangeReport, dayTotals, lastNDates, ymd, estimateCalories, parseFoodEntry, searchMyFoods, rememberFood, proteinTarget };
+window.__orbit = { sleepMinutes, metCalories, rangeReport, dayTotals, lastNDates, ymd, estimateCalories, parseFoodEntry, searchMyFoods, rememberFood, proteinTarget, burnOn, autoBurn, latestMarkers, healthCheck, reviewLab, get db(){ return DB; } };
 </script>
 </body>
 </html>
